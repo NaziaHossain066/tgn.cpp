@@ -24,6 +24,6 @@ OUTPUT_PATH="$PROJECT_ROOT/data/$DATASET_NAME.tguf"
 #     --name "$DATASET_NAME" \
 #     --output "$OUTPUT_PATH"
 
-"$PYTHON" "$PROJECT_ROOT/tools/download_tgb_to_tguf_v1.py" \
+"$PYTHON" "$PROJECT_ROOT/tools/download_tgb_to_tguf_v2.py" \
     --name "$DATASET_NAME" \
     --output "$OUTPUT_PATH"
