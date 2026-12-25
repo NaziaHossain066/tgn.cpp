@@ -20,6 +20,10 @@ fi
 DATASET_NAME="$1"
 OUTPUT_PATH="$PROJECT_ROOT/data/$DATASET_NAME.tguf"
 
-"$PYTHON" "$PROJECT_ROOT/tools/download_tgb_to_tguf.py" \
+# "$PYTHON" "$PROJECT_ROOT/tools/download_tgb_to_tguf.py" \
+#     --name "$DATASET_NAME" \
+#     --output "$OUTPUT_PATH"
+
+"$PYTHON" "$PROJECT_ROOT/tools/download_tgb_to_tguf_v1.py" \
     --name "$DATASET_NAME" \
     --output "$OUTPUT_PATH"
