@@ -433,6 +433,55 @@ TYPED_TEST(TGStoreTest, GatherNodeFeatsWithOutofRange) {
   EXPECT_FLOAT_EQ(x[1][1].template item<float>(), 0.0F);
 }
 
+TYPED_TEST(TGStoreTest, GatherNodeFeatsNegativeIdIsZero) {
+  const std::int64_t n = 5;
+  const std::int64_t d = 2;
+  const auto store = this->make_store(TestData{
+      .src = torch::zeros({n}, torch::kLong),
+      .dst = torch::zeros({n}, torch::kLong),
+      .time = torch::zeros({n}, torch::kLong),
+      .msg = torch::zeros({n, d}),
+      .neg_dst = std::nullopt,
+      .node_feats_n_id = torch::arange(5, torch::kLong),
+      .node_feats = torch::tensor(
+          {{1.1, 1.1}, {2.2, 2.2}, {3.3, 3.3}, {4.4, 4.4}, {5.5, 5.5}}),
+  });
+
+  // -1 is the padding id; it must not return node 0's row.
+  const auto x = store->gather_node_feats(torch::tensor({-1, 1}, torch::kLong));
+
+  ASSERT_EQ(x.dim(), 2);
+  ASSERT_EQ(x.size(0), 2);
+  ASSERT_EQ(x.size(1), 2);
+  EXPECT_FLOAT_EQ(x[0][0].template item<float>(), 0.0F);
+  EXPECT_FLOAT_EQ(x[0][1].template item<float>(), 0.0F);
+  EXPECT_FLOAT_EQ(x[1][0].template item<float>(), 2.2F);
+}
+
+TYPED_TEST(TGStoreTest, NodeFeatsIsZeroCopy) {
+  const std::int64_t n = 5;
+  const std::int64_t d = 2;
+  const auto feats = torch::tensor(
+      {{1.1, 1.1}, {2.2, 2.2}, {3.3, 3.3}, {4.4, 4.4}, {5.5, 5.5}});
+  const auto store = this->make_store(TestData{
+      .src = torch::zeros({n}, torch::kLong),
+      .dst = torch::zeros({n}, torch::kLong),
+      .time = torch::zeros({n}, torch::kLong),
+      .msg = torch::zeros({n, d}),
+      .neg_dst = std::nullopt,
+      .node_feats_n_id = torch::arange(5, torch::kLong),
+      .node_feats = feats,
+  });
+
+  const auto a = store->node_feats();
+  const auto b = store->node_feats();
+  ASSERT_TRUE(a.has_value());
+  ASSERT_TRUE(b.has_value());
+  EXPECT_EQ(a->data_ptr(), b->data_ptr());  // same storage, no copy per call
+  ASSERT_EQ(a->size(0), n);                  // no extra padding row
+  EXPECT_TRUE(torch::equal(*a, feats));
+}
+
 TYPED_TEST(TGStoreTest, GatherNodeFeatsEmptyNodeFeats) {
   const std::int64_t n = 5;
   const std::int64_t d = 2;
@@ -452,6 +501,7 @@ TYPED_TEST(TGStoreTest, GatherNodeFeatsEmptyNodeFeats) {
   ASSERT_EQ(x.dim(), 2);
   ASSERT_EQ(x.size(0), 3);
   ASSERT_EQ(x.size(1), 0);
+  EXPECT_FALSE(store->node_feats().has_value());
 }
 
 TYPED_TEST(TGStoreTest, HandlesEmptyInputs) {

@@ -501,6 +501,23 @@ Use :meth:`from_memory` or :meth:`from_tguf` to instantiate.
           },
           nb::arg("n_id"), "Vectorized gather of static node features.")
 
+      .def_prop_ro(
+          "node_feats",
+          [](const tguf::TGStore &self)
+              -> std::optional<nb::ndarray<nb::pytorch, float, nb::shape<2>>> {
+            auto feats = self.node_feats();
+            if (!feats.has_value()) {
+              return std::nullopt;
+            }
+            return transfer_ownership_to_python<float, 2>(*feats);
+          },
+          // The capsule owns the tensor; automatic exports it without a copy
+          // (move would copy, reference_internal is rejected for owned arrays).
+          nb::rv_policy::automatic,
+          "Zero-copy view of all static node features, or None.\n\n"
+          "Row `i` holds node `i`. For TGUF files the array points into the "
+          "read-only memory map and must not be modified.")
+
       .def("get_edge_cutoff_for_label_event",
            &tguf::TGStore::get_edge_cutoff_for_label_event, nb::arg("l_id"),
            "Retrieves the maximum edge_id that can be safely processed before "

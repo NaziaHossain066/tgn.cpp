@@ -494,3 +494,44 @@ def test_label_event_table_returns_copies(schema):
     table.cutoff.fill_(-1)
     assert torch.equal(store.label_event_table.time, torch.tensor([15, 25, 45]))
     assert torch.equal(store.label_event_table.cutoff, torch.tensor([2, 3, 5]))
+
+
+def test_tgstore_node_feats_zero_copy_view(schema):
+    num_edges = 10
+    num_nodes = 6
+    src = np.arange(num_edges, dtype=np.int64) % num_nodes
+    msgs = np.random.randn(num_edges, schema.msg_dim).astype(np.float32)
+    feats = np.random.randn(num_nodes, schema.node_feat_dim).astype(np.float32)
+
+    builder = tguf.TGUFBuilder(schema)
+    builder.append_edges(tguf.Batch(src=src, dst=src, time=src * 10, msg=msgs))
+    builder.append_node_feats(np.arange(num_nodes, dtype=np.int64), feats)
+    builder.finalize()
+
+    store = tguf.TGStore.from_tguf(schema.path)
+    view = store.node_feats
+
+    # One row per node id, no padding row, and the same memory on every access.
+    torch.testing.assert_close(view, torch.from_numpy(feats))
+    assert store.node_feats.data_ptr() == view.data_ptr()
+
+    # -1 (padding) and ids past the last row gather zeros, not node 0's row.
+    query_nodes = torch.tensor([-1, 2, num_nodes], dtype=torch.long)
+    out = store.gather_node_feats(query_nodes)
+    torch.testing.assert_close(out[0], torch.zeros(schema.node_feat_dim))
+    torch.testing.assert_close(out[1], torch.from_numpy(feats[2]))
+    torch.testing.assert_close(out[2], torch.zeros(schema.node_feat_dim))
+
+    # The view keeps the file mapped after the store is deleted.
+    del store
+    torch.testing.assert_close(view, torch.from_numpy(feats))
+
+
+def test_tgstore_node_feats_none_without_features(get_data):
+    edges = tguf.Batch(
+        src=get_data("numpy", np.arange(5), "int64"),
+        dst=get_data("numpy", np.arange(5) + 1, "int64"),
+        time=get_data("numpy", np.arange(5) * 10, "int64"),
+        msg=get_data("numpy", np.random.randn(5, 8), "float32"),
+    )
+    assert tguf.TGStore.from_memory(edges=edges).node_feats is None

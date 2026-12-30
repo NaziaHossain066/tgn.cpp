@@ -211,10 +211,19 @@ class TGStore {
 
   /** * @brief Performs a vectorized random-access gather of node features.
    * @param n_id Tensor of node indices [num_nodes].
-   * @return torch::Tensor of features [num_nodes, node_feat_dim].
+   * @return torch::Tensor of features [num_nodes, node_feat_dim]. Rows for
+   * invalid ids (negative, or at least the number of stored rows) are zeros.
    */
   [[nodiscard]] virtual auto gather_node_feats(const torch::Tensor& n_id) const
       -> torch::Tensor = 0;
+
+  /** * @brief Retrieves all static node features without copying.
+   * @return The feature matrix [rows, node_feat_dim], where row i holds node
+   * i, or std::nullopt if the store has no node features. For TGUF files it
+   * is a view of the read-only mapping and must not be modified.
+   */
+  [[nodiscard]] virtual auto node_feats() const
+      -> std::optional<torch::Tensor> = 0;
 
   /** * @brief Retrieves the maximum edge_id that can be safely processed before
    * a label.

@@ -170,11 +170,9 @@ class TGStoreImpl final : public TGStore {
     if (data.node_feats.has_value()) {
       TGUF_LOG_INFO("TGStore: Static node features found shape: ({}, {})",
                     data.node_feats->size(0), data.node_feats->size(1));
-      // Apply zero-row padding for faster gather_node_feats() without branching
-      node_feats_ = torch::cat(
-          {data.node_feats.value(), torch::zeros({1, data.node_feats->size(1)},
-                                                 data.node_feats->options())},
-          0);
+      // Keep the tensor as is (a zero-copy view for TGUF files); invalid ids
+      // are masked to zero in gather_node_feats().
+      node_feats_ = data.node_feats;
     }
     TGUF_LOG_INFO("TGStore: Edge Splits Train[{}:{}] Val[{}:{}] Test[{}:{}]",
                   train_.start(), train_.end(), val_.start(), val_.end(),
@@ -407,13 +405,25 @@ class TGStoreImpl final : public TGStore {
       return torch::empty({n_id.size(0), 0}, torch::kFloat32);
     }
 
-    // Every ID outside [0, num_nodes-1] hits the padded row (all zeros)
-    const auto n_id_cpu = n_id.device().is_cpu() ? n_id : n_id.to(torch::kCPU);
-    const auto safe_ids = n_id.clamp(0, node_feats_->size(0) - 1).flatten();
-    auto out = torch::empty({safe_ids.size(0), node_feats_->size(1)},
-                            node_feats_->options());
-    return at::index_select_out(out, node_feats_.value(), 0, safe_ids)
-        .to(n_id.device(), true);
+    // Every ID outside [0, rows - 1], including -1 padding, returns zeros.
+    const auto rows = node_feats_->size(0);
+    const auto ids =
+        (n_id.device().is_cpu() ? n_id : n_id.to(torch::kCPU)).flatten();
+    const auto valid = (ids >= 0) & (ids < rows);
+    auto out =
+        torch::empty({ids.size(0), node_feats_->size(1)}, node_feats_->options());
+    if (rows > 0) {
+      at::index_select_out(out, node_feats_.value(), 0, ids.clamp(0, rows - 1));
+      out.masked_fill_(~valid.unsqueeze(1), 0);
+    } else {
+      out.zero_();
+    }
+    return out.to(n_id.device(), true);
+  }
+
+  [[nodiscard]] auto node_feats() const
+      -> std::optional<torch::Tensor> override {
+    return node_feats_;
   }
 
   [[nodiscard]] auto get_edge_cutoff_for_label_event(std::size_t l_id) const

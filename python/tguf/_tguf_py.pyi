@@ -369,6 +369,16 @@ class TGStore:
     ) -> Annotated[NDArray[numpy.float32], dict(shape=(2))]:
         """Vectorized gather of static node features."""
 
+    @property
+    def node_feats(
+        self,
+    ) -> Annotated[NDArray[numpy.float32], dict(shape=(2))] | None:
+        """
+        Zero-copy view of all static node features, or None.
+
+        Row `i` holds node `i`. For TGUF files the array points into the read-only memory map and must not be modified.
+        """
+
     def get_edge_cutoff_for_label_event(self, l_id: int) -> int:
         """
         Retrieves the maximum edge_id that can be safely processed before a label.
